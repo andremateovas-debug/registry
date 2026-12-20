@@ -1,6 +1,8 @@
 use std::time::Instant;
 
-use crate::sensors::SensorReader;
+
+
+use crate::sensors::{SensorReader, SystemInfo};
 
 pub struct App {
     reader: SensorReader,
@@ -18,11 +20,13 @@ pub struct App {
     pub start_time: Instant,
     pub frozen: bool,
     pub logs: Vec<String>,
+    pub info: SystemInfo,
+    pub used_ram_gb: f64,
 }
 
 impl App {
     pub fn new() -> Self {
-        let mut reader = SensorReader::new();
+        let (mut reader, info) = SensorReader::new();
         let initial = reader.read();
 
         let mut cpu_history = Vec::new();
@@ -57,6 +61,8 @@ impl App {
                 "[WEB UI] Servidor en 127.0.0.1:8080 (próximamente)".to_string(),
                 "[ESTADO] Monitoreo térmico en tiempo real activo".to_string(),
             ],
+            info,
+            used_ram_gb: initial.used_ram_gb,
         }
     }
 
@@ -71,6 +77,7 @@ impl App {
         self.wifi_temp = snap.wifi_temp;
         self.acpi_temp = snap.acpi_temp;
         self.core_temps = snap.core_temps;
+        self.used_ram_gb = snap.used_ram_gb;
 
         if self.cpu_temp > self.cpu_peak {
             self.cpu_peak = self.cpu_temp;

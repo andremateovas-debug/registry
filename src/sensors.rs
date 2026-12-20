@@ -1,7 +1,69 @@
+use std::{fs, process::Command};
 use sysinfo::{Components, System};
+
+pub struct SystemInfo {
+    pub host: String,
+    pub model: String,
+    pub os: String,
+    pub kernel: String,
+    pub cpu_brand: String,
+    pub gpu_brand: String,
+    pub total_ram_gb: f64,
+}
+
+impl SystemInfo {
+    pub fn collect(sys: &System) -> Self {
+        let host = System::host_name().unwrap_or_else(|| "linux".to_string());
+        let os = System::name().unwrap_or_else(|| "Linux".to_string());
+        let kernel = System::kernel_version().unwrap_or_else(|| "?".to_string());
+        let cpu_brand = sys
+            .cpus()
+            .first()
+            .map(|c| c.brand().trim().to_string())
+            .unwrap_or_else(|| "CPU desconocida".to_string());
+
+        let model = fs::read_to_string("/sys/devices/virtual/dmi/id/product_version")
+            .or_else(|_| fs::read_to_string("/sys/devices/virtual/dmi/id/product_name"))
+            .map(|s| s.trim().to_string())
+            .unwrap_or_else(|_| "PC Linux".to_string());
+
+        let gpu_brand = detect_gpu();
+        let total_ram_gb = sys.total_memory() as f64 / (1024.0 * 1024.0 * 1024.0);
+
+        Self {
+            host,
+            model,
+            os,
+            kernel,
+            cpu_brand,
+            gpu_brand,
+            total_ram_gb,
+        }
+    }
+}
+
+fn detect_gpu() -> String {
+    if let Ok(output) = Command::new("lspci").output() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in stdout.lines() {
+            if line.contains("VGA compatible controller")
+                || line.contains("3D controller")
+                || line.contains("Display controller")
+            {
+                if let Some(name) = line.split(": ").nth(1) {
+                    // Recorta el "(rev xx)" final si existe
+                    let clean = name.split(" (rev").next().unwrap_or(name).trim();
+                    return clean.to_string();
+                }
+            }
+        }
+    }
+    "Gráficos integrados".to_string()
+}
 
 pub struct SensorSnapshot {
     pub cpu_temp: f64,
+    pub used_ram_gb: f64,
     pub core_temps: Vec<(String, f64)>,
     pub nvme_temp: Option<f64>,
     pub wifi_temp: Option<f64>,
@@ -15,15 +77,17 @@ pub struct SensorReader {
 }
 
 impl SensorReader {
-    pub fn new() -> Self {
+    pub fn new() -> (Self, SystemInfo) {
         let mut sys = System::new_all();
         sys.refresh_all();
+        let info = SystemInfo::collect(&sys);
         let components = Components::new_with_refreshed_list();
-        Self { sys, components }
+        (Self { sys, components }, info)
     }
 
     pub fn read(&mut self) -> SensorSnapshot {
         self.sys.refresh_cpu_usage();
+        self.sys.refresh_memory();
         self.components.refresh(true);
 
         let mut cpu_temp: Option<f64> = None;
@@ -54,7 +118,6 @@ impl SensorReader {
             }
         }
 
-        // Ordena los núcleos alfabéticamente para mantener la lista estable
         core_temps.sort_by(|a, b| a.0.cmp(&b.0));
 
         let final_cpu = cpu_temp.unwrap_or_else(|| {
@@ -62,8 +125,11 @@ impl SensorReader {
             40.0 + (usage * 0.4)
         });
 
+        let used_ram_gb = self.sys.used_memory() as f64 / (1024.0 * 1024.0 * 1024.0);
+
         SensorSnapshot {
             cpu_temp: final_cpu,
+            used_ram_gb,
             core_temps,
             nvme_temp,
             wifi_temp,

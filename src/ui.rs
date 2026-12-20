@@ -69,11 +69,11 @@ fn render_header(f: &mut Frame, app: &App, area: Rect) {
             Style::default().fg(ACCENT_PEACH).add_modifier(Modifier::BOLD),
         ),
         Span::styled(
-            "     TELEMETRÍA Y MONITOR TÉRMICO (LINUX)     ",
+            format!("   {} ({}) • {}   ", app.info.host, app.info.model, app.info.os),
             Style::default().fg(TEXT_MAIN).add_modifier(Modifier::BOLD),
         ),
         Span::styled(
-            format!("Tiempo: {}m {}s | 500ms | Web: :8080 [{}]", mins, secs, estado),
+            format!("{}m {}s | 500ms | Web :8080 [{}]", mins, secs, estado),
             Style::default().fg(ACCENT_YELLOW),
         ),
     ]))
@@ -104,7 +104,10 @@ fn render_pills(f: &mut Frame, app: &App, area: Rect) {
         .unwrap_or_else(|| "Chasis: N/D".to_string());
 
     let pills = [
-        (format!("CPU: {:.0}°C • {}", app.cpu_temp, temp_status(app.cpu_temp)), temp_color(app.cpu_temp)),
+        (
+            format!("CPU: {:.0}°C • {}", app.cpu_temp, temp_status(app.cpu_temp)),
+            temp_color(app.cpu_temp),
+        ),
         (nvme_txt, ACCENT_GREEN),
         (wifi_txt, ACCENT_CYAN),
         (acpi_txt, TEXT_MAIN),
@@ -128,7 +131,7 @@ fn render_pills(f: &mut Frame, app: &App, area: Rect) {
 }
 
 fn render_cpu_panel(f: &mut Frame, app: &App, area: Rect) {
-    let block = rounded_block("MONITOR TÉRMICO DE CPU");
+    let block = rounded_block(&format!("CPU: {}", app.info.cpu_brand));
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -147,10 +150,15 @@ fn render_cpu_panel(f: &mut Frame, app: &App, area: Rect) {
     let temp_line = Line::from(vec![
         Span::styled(
             format!("{:.1}°C", app.cpu_temp),
-            Style::default().fg(temp_color(app.cpu_temp)).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(temp_color(app.cpu_temp))
+                .add_modifier(Modifier::BOLD),
         ),
         Span::styled(
-            format!("   mín {:.1}°C  |  pico {:.1}°C  |  {}%", app.cpu_min, app.cpu_peak, pct),
+            format!(
+                "   mín {:.1}°C  |  pico {:.1}°C  |  {}%",
+                app.cpu_min, app.cpu_peak, pct
+            ),
             Style::default().fg(ACCENT_YELLOW),
         ),
     ]);
@@ -224,7 +232,11 @@ fn render_cpu_panel(f: &mut Frame, app: &App, area: Rect) {
         .data(&app.cpu_history)];
 
     let chart = Chart::new(datasets)
-        .x_axis(Axis::default().bounds([x_min, x_max]).style(Style::default().fg(TEXT_MUTED)))
+        .x_axis(
+            Axis::default()
+                .bounds([x_min, x_max])
+                .style(Style::default().fg(TEXT_MUTED)),
+        )
         .y_axis(
             Axis::default()
                 .bounds([30.0, 90.0])
@@ -307,25 +319,34 @@ fn render_right_panel(f: &mut Frame, app: &App, area: Rect) {
         ]),
     };
 
-    let storage = Paragraph::new(vec![
-        nvme_line,
-        Line::from(Span::styled("Interfaz: hwmon / sysfs", Style::default().fg(TEXT_MAIN))),
-        Line::from(Span::styled("Plataforma: Linux", Style::default().fg(ACCENT_CYAN))),
-    ])
-    .block(rounded_block("ALMACENAMIENTO Y CHIPSET"));
-    f.render_widget(storage, bottom_right[0]);
-
     let acpi_line = match app.acpi_temp {
         Some(t) => format!("ACPI/Chasis: {:.1}°C", t),
         None => "ACPI/Chasis: N/D".to_string(),
     };
 
-    let system_info = Paragraph::new(vec![
+    let storage = Paragraph::new(vec![
+        nvme_line,
         Line::from(Span::styled(acpi_line, Style::default().fg(ACCENT_CYAN))),
-        Line::from(Span::styled("Ventiladores: AUTO", Style::default().fg(TEXT_MAIN))),
-        Line::from(Span::styled("Núcleos leídos: ".to_string() + &app.core_temps.len().to_string(), Style::default().fg(TEXT_MUTED))),
+        Line::from(Span::styled("Interfaz: hwmon / sysfs", Style::default().fg(TEXT_MAIN))),
     ])
-    .block(rounded_block("SENSORES DE PLACA"));
+    .block(rounded_block("ALMACENAMIENTO Y SENSORES"));
+    f.render_widget(storage, bottom_right[0]);
+
+    let system_info = Paragraph::new(vec![
+        Line::from(Span::styled(
+            format!("GPU: {}", app.info.gpu_brand),
+            Style::default().fg(ACCENT_CYAN),
+        )),
+        Line::from(Span::styled(
+            format!("RAM: {:.1} / {:.1} GiB", app.used_ram_gb, app.info.total_ram_gb),
+            Style::default().fg(TEXT_MAIN),
+        )),
+        Line::from(Span::styled(
+            format!("Kernel: {}", app.info.kernel),
+            Style::default().fg(TEXT_MUTED),
+        )),
+    ])
+    .block(rounded_block("HARDWARE Y SISTEMA"));
     f.render_widget(system_info, bottom_right[1]);
 }
 
@@ -356,14 +377,35 @@ fn render_bottom_panel(f: &mut Frame, app: &App, area: Rect) {
 
 fn render_footer(f: &mut Frame, area: Rect) {
     let footer = Paragraph::new(Line::from(vec![
-        Span::styled(" q ", Style::default().fg(ACCENT_RED).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            " q ",
+            Style::default().fg(ACCENT_RED).add_modifier(Modifier::BOLD),
+        ),
         Span::styled("Salir  |  ", Style::default().fg(TEXT_MUTED)),
-        Span::styled("f ", Style::default().fg(ACCENT_YELLOW).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            "f ",
+            Style::default()
+                .fg(ACCENT_YELLOW)
+                .add_modifier(Modifier::BOLD),
+        ),
         Span::styled("Pausar  |  ", Style::default().fg(TEXT_MUTED)),
-        Span::styled("r ", Style::default().fg(ACCENT_CYAN).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            "r ",
+            Style::default()
+                .fg(ACCENT_CYAN)
+                .add_modifier(Modifier::BOLD),
+        ),
         Span::styled("Reiniciar pico  |  ", Style::default().fg(TEXT_MUTED)),
-        Span::styled("w ", Style::default().fg(ACCENT_GREEN).add_modifier(Modifier::BOLD)),
-        Span::styled("Vista Web (puerto 8080 - pronto)", Style::default().fg(TEXT_MUTED)),
+        Span::styled(
+            "w ",
+            Style::default()
+                .fg(ACCENT_GREEN)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            "Vista Web (puerto 8080 - pronto)",
+            Style::default().fg(TEXT_MUTED),
+        ),
     ]))
     .alignment(Alignment::Left);
     f.render_widget(footer, area);
