@@ -131,7 +131,8 @@ fn render_pills(f: &mut Frame, app: &App, area: Rect) {
 }
 
 fn render_cpu_panel(f: &mut Frame, app: &App, area: Rect) {
-    let block = rounded_block(&format!("CPU: {}", app.info.cpu_brand));
+    let cpu_title = format!("CPU: {}", app.info.cpu_brand);
+    let block = rounded_block(&cpu_title);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
