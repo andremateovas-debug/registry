@@ -3,7 +3,10 @@ use ratatui::{
     style::{Color, Modifier, Style},
     symbols,
     text::{Line, Span},
-    widgets::{Axis, Block, BorderType, Borders, Chart, Dataset, GraphType, Paragraph, Sparkline},
+    widgets::{
+        canvas::{Canvas, Points},
+        Block, BorderType, Borders, Paragraph, Sparkline,
+    },
     Frame,
 };
 
@@ -223,31 +226,8 @@ fn render_cpu_panel(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(Paragraph::new(left_cores), core_cols[0]);
     f.render_widget(Paragraph::new(right_cores), core_cols[1]);
 
-    // Gráfica Braille histórica
-    let x_min = app.cpu_history.first().map(|p| p.0).unwrap_or(0.0);
-    let x_max = app.cpu_history.last().map(|p| p.0).unwrap_or(60.0);
-    let datasets = vec![Dataset::default()
-        .marker(symbols::Marker::Braille)
-        .graph_type(GraphType::Line)
-        .style(Style::default().fg(ACCENT_PEACH))
-        .data(&app.cpu_history)];
-
-    let chart = Chart::new(datasets)
-        .x_axis(
-            Axis::default()
-                .bounds([x_min, x_max])
-                .style(Style::default().fg(TEXT_MUTED)),
-        )
-        .y_axis(
-            Axis::default()
-                .bounds([30.0, 90.0])
-                .labels(vec![
-                    Span::styled("30°C", Style::default().fg(TEXT_MUTED)),
-                    Span::styled("60°C", Style::default().fg(TEXT_MUTED)),
-                    Span::styled("90°C", Style::default().fg(TEXT_MUTED)),
-                ]),
-        );
-    f.render_widget(chart, chunks[3]);
+    // Gráfica Braille rellena de puntitos
+    render_filled_chart(f, chunks[3], &app.cpu_history, 30.0, 90.0, ACCENT_PEACH);
 }
 
 fn render_right_panel(f: &mut Frame, app: &App, area: Rect) {
@@ -283,25 +263,8 @@ fn render_right_panel(f: &mut Frame, app: &App, area: Rect) {
     ];
     f.render_widget(Paragraph::new(sec_info), sec_chunks[0]);
 
-    let x_min = app.secondary_history.first().map(|p| p.0).unwrap_or(0.0);
-    let x_max = app.secondary_history.last().map(|p| p.0).unwrap_or(60.0);
-    let datasets = vec![Dataset::default()
-        .marker(symbols::Marker::Braille)
-        .graph_type(GraphType::Line)
-        .style(Style::default().fg(ACCENT_CYAN))
-        .data(&app.secondary_history)];
-    let chart = Chart::new(datasets)
-        .x_axis(Axis::default().bounds([x_min, x_max]))
-        .y_axis(
-            Axis::default()
-                .bounds([25.0, 75.0])
-                .labels(vec![
-                    Span::styled("25°C", Style::default().fg(TEXT_MUTED)),
-                    Span::styled("50°C", Style::default().fg(TEXT_MUTED)),
-                    Span::styled("75°C", Style::default().fg(TEXT_MUTED)),
-                ]),
-        );
-    f.render_widget(chart, sec_chunks[1]);
+    // Gráfica Braille secundaria rellena de puntitos
+    render_filled_chart(f, sec_chunks[1], &app.secondary_history, 25.0, 75.0, ACCENT_CYAN);
 
     // Almacenamiento y sistema
     let bottom_right = Layout::default()
@@ -410,4 +373,71 @@ fn render_footer(f: &mut Frame, area: Rect) {
     ]))
     .alignment(Alignment::Left);
     f.render_widget(footer, area);
+}
+
+
+
+fn render_filled_chart(
+    f: &mut Frame,
+    area: Rect,
+    data: &[(f64, f64)],
+    y_min: f64,
+    y_max: f64,
+    _color: Color,
+) {
+    let x_min = data.first().map(|p| p.0).unwrap_or(0.0);
+    let x_max = data.last().map(|p| p.0).unwrap_or(60.0).max(x_min + 1.0);
+
+    // 5 bandas de color tipo mapa de calor / arcoíris (de abajo hacia arriba)
+    let bands = [
+        ACCENT_CYAN,
+        ACCENT_GREEN,
+        ACCENT_YELLOW,
+        ACCENT_PEACH,
+        ACCENT_RED,
+    ];
+    let mut band_points: Vec<Vec<(f64, f64)>> = vec![Vec::new(); bands.len()];
+    let mut top_points: Vec<Vec<(f64, f64)>> = vec![Vec::new(); bands.len()];
+
+    let step = (y_max - y_min) / 28.0; // Densidad vertical de puntitos
+
+    for &(x, y) in data {
+        // Clasifica cada punto de relleno según su altura
+        let mut curr_y = y_min;
+        while curr_y <= y {
+            let ratio = ((curr_y - y_min) / (y_max - y_min)).clamp(0.0, 0.999);
+            let idx = (ratio * bands.len() as f64) as usize;
+            band_points[idx].push((x, curr_y));
+            curr_y += step;
+        }
+
+        // Borde superior también coloreado según su valor
+        let top_ratio = ((y - y_min) / (y_max - y_min)).clamp(0.0, 0.999);
+        let top_idx = (top_ratio * bands.len() as f64) as usize;
+        top_points[top_idx].push((x, y));
+    }
+
+    let canvas = Canvas::default()
+        .marker(symbols::Marker::Braille)
+        .background_color(BG_COLOR)
+        .x_bounds([x_min, x_max])
+        .y_bounds([y_min, y_max])
+        .paint(|ctx| {
+            for (i, &band_color) in bands.iter().enumerate() {
+                if !band_points[i].is_empty() {
+                    ctx.draw(&Points {
+                        coords: &band_points[i],
+                        color: band_color,
+                    });
+                }
+                if !top_points[i].is_empty() {
+                    ctx.draw(&Points {
+                        coords: &top_points[i],
+                        color: band_color,
+                    });
+                }
+            }
+        });
+
+    f.render_widget(canvas, area);
 }
