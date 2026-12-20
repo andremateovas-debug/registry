@@ -17,6 +17,6 @@ Monitor de telemetría y temperaturas en tiempo real para consola y web: moderno
 
 ## Instalación y uso
 ```bash
-git clone [https://github.com/andremateovas-debug/registry.git](https://github.com/andremateovas-debug/registry.git)
+git clone https://github.com/andremateovas-debug/registry.git
 cd registry
 cargo run --release
