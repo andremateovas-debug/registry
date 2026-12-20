@@ -37,7 +37,7 @@ chmod +x registry-linux-x86_64
 Requiere tener instalado **Rust** (`cargo`):
 
 ```bash
-git clone [https://github.com/andremateovas-debug/registry.git](https://github.com/andremateovas-debug/registry.git)
+git clone https://github.com/andremateovas-debug/registry.git
 cd registry
 cargo run --release
 
